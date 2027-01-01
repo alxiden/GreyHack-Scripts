@@ -1,0 +1,82 @@
+cryptools = include_lib("/lib/crypto.so")
+metaxploit = include_lib("/lib/metaxploit.so")
+
+clean_memory_text = function(text)
+	key_words = []
+	split_string = text.split("\.")
+	for string in split_string
+		//print("String: " + string)
+		rm_bold = string.remove("<b>")
+		rm_bold2= rm_bold.remove("</b>")
+		check = rm_bold2.indexOf("Unsafe check:")
+		//print("Position: " + check)
+		if check != null then
+			//print("Original String: " + string)
+			rm_string = rm_bold2.indexOf("Unsafe check: string copy in ")
+			rm_loop = rm_bold2.indexOf("Unsafe check: loop in array ")
+			//print("rm_string = " + rm_string)
+			//print("rm_loop = " + rm_loop)
+			if rm_string > rm_loop then
+				//print("rm_string active")
+				num = rm_string + 29
+				string_splice = rm_bold2[num:]
+				//print("Cut String: " + string_splice)
+				key_words.insert(0, string_splice)
+				//print(key_words)
+			else if rm_loop > rm_string then
+				//print("rm_loop active")
+				num = rm_loop + 28
+				string_splice = rm_bold2[num:]
+				//print("Cut String: " + string_splice)
+				key_words.insert(0, string_splice)
+				//print(key_words)
+			end if
+		end if
+	end for
+	//print(key_words)
+	return key_words
+end function
+
+win = create_window("Talon")
+win.add_label("ip label", "IP Address")
+win.add_input("ip")
+win.add_label("port label", "Port")
+win.add_input("port")
+stage_label = win.add_label("StageL", "Stage")
+progress = win.add_progress("progress")
+updateL = win.add_label("update label","")
+win.add_button("hack", "Hack")
+win.show
+
+while true
+	evt = win.wait_event
+	if evt == null or evt.type == "close" then break
+	if evt.id == "hack" then 
+		
+		ip_address = evt.values.ip
+		ports = evt.values.port.to_int()
+		net_session = metaxploit.net_use(ip_address, ports)
+		
+		if not net_session then exit("Failed to Connect")
+		
+		metaLib = net_session.dump_lib
+		exploits = {}
+		id = 0
+		
+		//Libary scanning
+		stage_label.set_text("Scanning")
+		progress.set_value(0.1)
+		scans = metaxploit.scan(metaLib)
+		progress.set_value(0.2)
+		for scan in scans
+			memory = metaxploit.scan_address(metaLib,scan)
+			//print(scan)
+			memory_words = clean_memory_text(memory)
+			exploits[scan] = memory_words
+		end for	
+		progress.set_value(0.3)
+		updateL.set_text(exploits.len + " targets found")
+		
+	end if
+end while
+win.close
