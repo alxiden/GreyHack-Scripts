@@ -38,20 +38,32 @@ clean_memory_text = function(text)
 end function
 
 win = create_window("Talon")
-win.add_label("ip label", "IP Address")
-win.add_input("ip")
-win.add_label("port label", "Port")
-win.add_input("port")
-stage_label = win.add_label("StageL", "Stage")
-progress = win.add_progress("progress")
+row1 = win.add_row("row1")
+row1.add_label("ip label", "IP Address:")
+row1.add_input("ip")
+row1.add_label("port label", "Port:")
+row1.add_input("port")
+row3 = win.add_row("row3")
+row3.add_label("Memory AddressL", "Memory Address:")
+row3.add_input("Mem")
+row3.add_label("KeyL", "Key:")
+row3.add_input("Key")
+row4 = win.add_row("row4")
+row4.add_label("HashL", "Hash:")
+row4.add_input("hash")
+pass_l = win.add_label("password","")
 updateL = win.add_label("update label","")
-win.add_button("hack", "Hack")
+win.add_button("scan", "Scan")
+win.add_button("crack", "Crack")
+win.add_button("hack", "Open Shell")
+exploitlist = win.add_textarea("exploit list")
+memaddress = win.add_dropdown("targets").set_visible(false)
 win.show
 
 while true
 	evt = win.wait_event
 	if evt == null or evt.type == "close" then break
-	if evt.id == "hack" then 
+	if evt.id == "scan" then 
 		
 		ip_address = evt.values.ip
 		ports = evt.values.port.to_int()
@@ -61,22 +73,118 @@ while true
 		
 		metaLib = net_session.dump_lib
 		exploits = {}
+		memaddresses = []
 		id = 0
 		
 		//Libary scanning
-		stage_label.set_text("Scanning")
-		progress.set_value(0.1)
 		scans = metaxploit.scan(metaLib)
-		progress.set_value(0.2)
 		for scan in scans
 			memory = metaxploit.scan_address(metaLib,scan)
 			//print(scan)
 			memory_words = clean_memory_text(memory)
 			exploits[scan] = memory_words
+			memaddresses.push(scan)
 		end for	
-		progress.set_value(0.3)
 		updateL.set_text(exploits.len + " targets found")
+		//memaddress.set_items(memaddresses)
 		
-	end if
+		shells = {}
+		banks = {}
+		mail = {}
+		users = {}
+		password_reset = 0
+		
+		//exploitlist.set_visible(true)
+		
+		for target in exploits
+		exp = target.key
+		for key in target.value
+			print("Memory: " + exp)
+			print("Key: " + key)
+			result = metaLib.overflow(exp, key)
+			if typeof(result) == "shell" then
+				shell = ""
+				if result.host_computer.touch("/home/guest", "anonymous.dat") then
+					file = result.host_computer.File("/home/guest/anonymous.dat")
+					if not file then
+						print("File doesn't exist.")
+					end if
+				permission = "unknown"
+				if file then
+					permission = file.owner
+					file.delete
+				end if
+				shell = key + " " + "User: " + permission
+				shells[exp] = shell
+				//print(typeof(shells))
+				//notes = exploitlist.get_value
+				//exploitlist.set_value(notes + " " +str(shells))
+			end if
+		end if
+	
+		if typeof(result) == "computer" then
+			password_file = result.File("/etc/passwd")
+			home_folder = result.File("/home")
+			if home_folder then 
+				user_folders = home_folder.get_folders
+					for folder in user_folders
+						if folder.name != "guest" then
+							bank_file = result.File("/home/"+folder.name+"/Config/Bank.txt")
+							Mail_file = result.File("/home/"+folder.name+"/Config/Mail.txt")
+							if typeof(bank_file) == null then
+								pass = true
+							else
+							if bank_file.has_permission("r") then banks[folder.name] = bank_file.get_content
+							if Mail_file.has_permission("r") then mail[folder.name] = Mail_file.get_content
+						end if
+					end if	 
+				end for
+		end if
+		if typeof(password_file) == null then
+			pass = true
+		else if password_file.has_permission("r") then
+			listusers = password_file.get_content.split("\n")
+				for line in listusers
+					if line != "" then
+						password = line.split(":")
+						users[password[0]] = password[1]
+					end if	
+				end for	
+		else
+			print("Permissions Error")
+		end if
+		if not password_file then print("No Password File") 
+		end if
+	
+		if typeof(result) == "number" then
+		exploit = metaLib.overflow(exp, key, "password")
+		password_reset = password_reset + 1
+		//print("Users password changed")
+		end if
+
+		end for
+		end for
+		notes = exploitlist.get_value
+		exploitlist.set_value(notes + "Shells: " + str(shells))
+		notes = exploitlist.get_value
+		exploitlist.set_value(notes + "Banks: " + str(banks))
+		notes = exploitlist.get_value
+		exploitlist.set_value(notes + "Mail: " + str(mail))
+		notes = exploitlist.get_value
+		exploitlist.set_value(notes + "Users: " + str(users))
+		notes = exploitlist.get_value
+		exploitlist.set_value(notes + "Passwords Reset: " + str(password_reset))
+end if	
+if evt.id == "crack" then
+	hash_input = evt.values.hash
+	plain_password = cryptools.decipher(hash_input)
+	pass_l.set_text(plain_password)
+end if
+if evt.id == "hack" then
+	exp = evt.values.Mem
+	key = evt.values.Key
+	result = metaLib.overflow(exp, key)
+	result.launch("/bin/bash")
+end if
 end while
 win.close
